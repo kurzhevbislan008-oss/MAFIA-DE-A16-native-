@@ -36,11 +36,10 @@ jobs:
           xcrun --sdk iphoneos --show-sdk-path
           xcrun --sdk iphoneos --show-sdk-version
 
-      - name: Fetch native dependencies (dxmt, dxvk, SPIRV-Cross, ooz, ogg, vorbis)
+      - name: Fetch native dependencies (dxmt, SPIRV-Cross, ooz, ogg, vorbis)
         run: |
           mkdir -p third_party
           [ -d "third_party/dxmt-ios" ]    || git clone --depth 1 https://github.com/3Shain/dxmt.git third_party/dxmt-ios
-          [ -d "third_party/dxvk" ]        || git clone --depth 1 https://github.com/doitsujin/dxvk.git third_party/dxvk
           [ -d "third_party/SPIRV-Cross" ] || git clone --depth 1 https://github.com/KhronosGroup/SPIRV-Cross.git third_party/SPIRV-Cross
           [ -d "third_party/ooz" ]         || git clone --depth 1 https://github.com/powzix/ooz.git third_party/ooz
           [ -d "third_party/ogg" ]         || git clone --depth 1 https://github.com/xiph/ogg.git third_party/ogg

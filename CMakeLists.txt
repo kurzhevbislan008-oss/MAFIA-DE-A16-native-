@@ -48,6 +48,7 @@ set(MAFIA_DEFAULT_FPS_CAP      "30"   CACHE STRING "Default frame rate cap (30 o
 add_compile_definitions(
     MAFIA_TARGET_IOS=1
     MAFIA_TARGET_A16=1
+    DXMT_IOS_NO_APPKIT=1
     MAFIA_GAMEDATA_DIR_NAME="GameData"
     MAFIA_SAVES_DIR_NAME="Saves"
     MAFIA_RENDER_SCALE=${MAFIA_DEFAULT_RENDER_SCALE}f
@@ -259,6 +260,7 @@ set(IOS_APP_SOURCES
     src/dxmt/dxmt_sampler_ios.mm
     src/dxmt/dxmt_memory_pool.mm
     src/dxmt/dxmt_metal4_backend.mm
+    src/dxmt/dxmt_shader_archive.mm
 )
 
 add_executable(${MAFIA_BUNDLE_NAME} MACOSX_BUNDLE
