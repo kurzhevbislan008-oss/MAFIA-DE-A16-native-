@@ -16,6 +16,9 @@ func MafiaEngine_ConfigureGraphics(_ renderScale: Float, _ targetFPS: Int32, _ m
 @_silgen_name("MafiaEngine_StartGame")
 func MafiaEngine_StartGame()
 
+@_silgen_name("DXMT_PurgeUnusedResources")
+func DXMT_PurgeUnusedResources() -> UInt64
+
 final class LauncherViewController: UIViewController, UIDocumentPickerDelegate {
     private static let kBookmarkKey = "MafiaDE.GameDataBookmark"
     private static let kTargetFPSKey = "MafiaDE.TargetFPS"
@@ -28,6 +31,7 @@ final class LauncherViewController: UIViewController, UIDocumentPickerDelegate {
     private var targetFPS: Int = 30
     private var renderScale: Float = 0.75
     private var metalLayer: CAMetalLayer?
+    private var virtualPad: VirtualXInputOverlay?
 
     private let statusTextView = UITextView()
     private let ramLabel = UILabel()
@@ -40,8 +44,54 @@ final class LauncherViewController: UIViewController, UIDocumentPickerDelegate {
         view.backgroundColor = UIColor(red: 0.05, green: 0.05, blue: 0.06, alpha: 1.0)
         setupUI()
         updateMemoryStatus()
+
+        // Jetsam protection: purge unused Metal textures/buffers on MemoryWarning
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(onMemoryWarning),
+            name: UIApplication.didReceiveMemoryWarningNotification,
+            object: nil
+        )
+        // A16 thermal throttling guard: drop render scale to 60% when serious/critical
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(onThermalStateChanged),
+            name: ProcessInfo.thermalStateDidChangeNotification,
+            object: nil
+        )
+
         if !restoreBookmarkIfAvailable() {
             autoDetectDocumentsGameData()
+        }
+    }
+
+    deinit {
+        NotificationCenter.default.removeObserver(self)
+        if isAccessingSecurityScope, let url = selectedGameDataURL {
+            url.stopAccessingSecurityScopedResource()
+        }
+    }
+
+    @objc private func onMemoryWarning() {
+        let freedBytes = DXMT_PurgeUnusedResources()
+        let freedMB = Double(freedBytes) / (1024.0 * 1024.0)
+        updateMemoryStatus()
+        statusTextView.text += String(format: "\n[Jetsam] Очищено кэша DXMT: %.1f МБ", freedMB)
+    }
+
+    @objc private func onThermalStateChanged() {
+        let state = ProcessInfo.processInfo.thermalState
+        if state == .serious || state == .critical {
+            renderScale = 0.60
+            if let layer = metalLayer {
+                let s = UIScreen.main.nativeScale
+                layer.drawableSize = CGSize(
+                    width: view.bounds.width * s * CGFloat(renderScale),
+                    height: view.bounds.height * s * CGFloat(renderScale)
+                )
+                MafiaEngine_ConfigureGraphics(renderScale, Int32(targetFPS), Unmanaged.passUnretained(layer).toOpaque())
+            }
+            statusTextView.text += "\n[Thermal] Снижен рендер-скейл до 60% для защиты A16."
         }
     }
 

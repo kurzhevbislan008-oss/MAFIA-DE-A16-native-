@@ -215,6 +215,9 @@ target_compile_definitions(mafia_hle_runtime PUBLIC
 # ------------------------------------------------------------------------------
 set(IOS_APP_SOURCES
     ios/LauncherViewController.swift
+    ios/VirtualXInputOverlay.swift
+    src/dxmt/dxmt_sampler_ios.mm
+    src/dxmt/dxmt_memory_pool.mm
 )
 
 add_executable(${MAFIA_BUNDLE_NAME} MACOSX_BUNDLE

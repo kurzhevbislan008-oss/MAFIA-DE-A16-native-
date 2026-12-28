@@ -157,4 +157,72 @@ extern "C" void* HLE_MS_ABI hle_agsInitialize(int, const void*, void** out, void
 extern "C" bool HLE_MS_ABI hle_LFX_Initialize() { return false; }
 extern "C" void* HLE_MS_ABI hle_GraphicsInfo_Query(const char*) { return nullptr; }
 
+// =============================================================================
+// A16 Bionic QoS Thread Scheduling (P-cores vs E-cores)
+// =============================================================================
+extern "C" void HLE_SetCurrentThreadQoS(bool is_interactive) {
+#if defined(__APPLE__)
+    qos_class_t qos = is_interactive ? QOS_CLASS_USER_INTERACTIVE : QOS_CLASS_UTILITY;
+    pthread_set_qos_class_self_np(qos, 0);
+#else
+    (void)is_interactive;
+#endif
+}
+
+extern "C" int HLE_SpawnThreadWithQoS(void* (*entry)(void*), void* arg, bool is_interactive, pthread_t* out_tid) {
+    pthread_attr_t attr;
+    pthread_attr_init(&attr);
+#if defined(__APPLE__)
+    qos_class_t qos = is_interactive ? QOS_CLASS_USER_INTERACTIVE : QOS_CLASS_UTILITY;
+    pthread_attr_set_qos_class_np(&attr, qos, 0);
+#else
+    (void)is_interactive;
+#endif
+    pthread_t tid{};
+    int rc = pthread_create(&tid, &attr, entry, arg);
+    pthread_attr_destroy(&attr);
+    if (rc == 0 && out_tid) *out_tid = tid;
+    return rc;
+}
+
+// =============================================================================
+// Virtual XInput State (backed by ios/VirtualXInputOverlay.swift)
+// =============================================================================
+struct HleXInputGamepad {
+    uint16_t wButtons;
+    uint8_t  bLeftTrigger;
+    uint8_t  bRightTrigger;
+    int16_t  sThumbLX;
+    int16_t  sThumbLY;
+    int16_t  sThumbRX;
+    int16_t  sThumbRY;
+};
+
+struct HleXInputState {
+    uint32_t         dwPacketNumber;
+    HleXInputGamepad Gamepad;
+};
+
+static std::mutex     g_xinput_mutex;
+static HleXInputState g_xinput_state{};
+
+extern "C" void MafiaInput_SetVirtualState(
+    uint16_t buttons, uint8_t left_trigger, uint8_t right_trigger, int16_t thumb_lx, int16_t thumb_ly)
+{
+    std::lock_guard<std::mutex> lock(g_xinput_mutex);
+    g_xinput_state.dwPacketNumber++;
+    g_xinput_state.Gamepad.wButtons      = buttons;
+    g_xinput_state.Gamepad.bLeftTrigger  = left_trigger;
+    g_xinput_state.Gamepad.bRightTrigger = right_trigger;
+    g_xinput_state.Gamepad.sThumbLX      = thumb_lx;
+    g_xinput_state.Gamepad.sThumbLY      = thumb_ly;
+}
+
+extern "C" uint32_t HLE_MS_ABI hle_XInputGetState(uint32_t user_index, HleXInputState* out_state) {
+    if (user_index != 0 || !out_state) return 1167u; // ERROR_DEVICE_NOT_CONNECTED
+    std::lock_guard<std::mutex> lock(g_xinput_mutex);
+    *out_state = g_xinput_state;
+    return 0u; // ERROR_SUCCESS
+}
+
 } // namespace hle
