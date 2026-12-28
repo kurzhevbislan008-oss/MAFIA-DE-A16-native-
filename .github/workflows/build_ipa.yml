@@ -1,0 +1,115 @@
+name: Build MafiaDE_Launcher IPA (iOS ARM64)
+
+on:
+  push:
+    branches: [ main, master, "arena/**" ]
+  workflow_dispatch:
+    inputs:
+      lifted_obj_url:
+        description: "Optional URL to prebuilt/game_lifted_arm64.o in GitHub Releases"
+        required: false
+        type: string
+
+env:
+  IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+  BUILD_DIR: build-ios
+  PREBUILT_OBJ: prebuilt/game_lifted_arm64.o
+  IPA_NAME: MafiaDE_Launcher.ipa
+
+jobs:
+  build-ipa:
+    runs-on: macos-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies (CMake, Ninja, XcodeGen)
+        run: |
+          brew update
+          brew install cmake ninja xcodegen llvm
+
+      - name: Verify iOS SDK & Xcode toolchain
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-path
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Fetch native dependencies (dxmt, SPIRV-Cross, ooz, ogg, vorbis)
+        run: |
+          mkdir -p third_party
+          [ -d "third_party/dxmt-ios" ]    || git clone --depth 1 https://github.com/3Shain/dxmt.git third_party/dxmt-ios
+          [ -d "third_party/SPIRV-Cross" ] || git clone --depth 1 https://github.com/KhronosGroup/SPIRV-Cross.git third_party/SPIRV-Cross
+          [ -d "third_party/ooz" ]         || git clone --depth 1 https://github.com/powzix/ooz.git third_party/ooz
+          [ -d "third_party/ogg" ]         || git clone --depth 1 https://github.com/xiph/ogg.git third_party/ogg
+          [ -d "third_party/vorbis" ]      || git clone --depth 1 https://github.com/xiph/vorbis.git third_party/vorbis
+
+      - name: Fetch or verify prebuilt game_lifted_arm64.o
+        env:
+          LIFTED_OBJ_URL: ${{ github.event.inputs.lifted_obj_url || vars.LIFTED_OBJ_URL }}
+        run: |
+          mkdir -p prebuilt
+          if [ -f "${PREBUILT_OBJ}" ]; then
+            echo "Found local ${PREBUILT_OBJ}:"
+            ls -lh "${PREBUILT_OBJ}"
+          elif [ -n "${LIFTED_OBJ_URL}" ]; then
+            echo "Downloading ${PREBUILT_OBJ} from ${LIFTED_OBJ_URL}..."
+            curl -fL "${LIFTED_OBJ_URL}" -o "${PREBUILT_OBJ}"
+            ls -lh "${PREBUILT_OBJ}"
+          else
+            echo "::error::Missing ${PREBUILT_OBJ}. Run tools/pc_recompiler/lift_on_windows.py on Windows and commit the file or set LIFTED_OBJ_URL."
+            exit 1
+          fi
+
+      - name: Configure CMake project (Xcode generator, arm64-apple-ios)
+        run: |
+          LLVM_PREFIX="$(brew --prefix llvm)"
+          cmake -S . -B "${BUILD_DIR}" -G Xcode \
+            -DCMAKE_SYSTEM_NAME=iOS \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET="${IPHONEOS_DEPLOYMENT_TARGET}" \
+            -DMAFIA_USE_PREBUILT_LIFTED_OBJ=ON \
+            -DMAFIA_PREBUILT_LIFTED_OBJ="${GITHUB_WORKSPACE}/${PREBUILT_OBJ}" \
+            -DLLVM_DIR="${LLVM_PREFIX}/lib/cmake/llvm" \
+            -DENABLE_BITCODE=NO
+
+      - name: Build MafiaDE_Launcher.app (unsigned arm64)
+        run: |
+          cmake --build "${BUILD_DIR}" \
+            --config Release \
+            --target MafiaDE_Launcher \
+            -- \
+            -sdk iphoneos \
+            -arch arm64 \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
+
+      - name: Verify Entitlements & package unsigned IPA
+        run: |
+          APP_PATH="$(find "${BUILD_DIR}" -name 'MafiaDE_Launcher.app' -type d | head -n 1)"
+          if [ -z "${APP_PATH}" ]; then
+            echo "::error::MafiaDE_Launcher.app not found in ${BUILD_DIR}"
+            exit 1
+          fi
+
+          if find "${APP_PATH}" -name '*.sds' | grep -q .; then
+            echo "::error::Found .sds archive inside .app bundle! Aborting."
+            exit 1
+          fi
+
+          cp ios/Entitlements.plist "${APP_PATH}/Entitlements.plist"
+
+          rm -rf Payload "${IPA_NAME}"
+          mkdir -p Payload
+          cp -R "${APP_PATH}" Payload/
+          zip -r -9 "${IPA_NAME}" Payload
+          ls -lh "${IPA_NAME}"
+
+      - name: Upload MafiaDE_Launcher.ipa artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MafiaDE_Launcher-iOS-arm64
+          path: MafiaDE_Launcher.ipa
+          retention-days: 14
