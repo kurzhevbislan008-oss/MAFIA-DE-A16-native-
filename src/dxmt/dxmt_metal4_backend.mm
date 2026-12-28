@@ -6,9 +6,16 @@
 // - Enforces Apple8 capability cap (disables HW Ray Tracing & Apple9+ features)
 // =============================================================================
 
+#import <Availability.h>
 #import <Metal/Metal.h>
 #import <MetalFX/MetalFX.h>
 #include <cstdint>
+
+#if defined(__IPHONE_OS_VERSION_MAX_ALLOWED) && __IPHONE_OS_VERSION_MAX_ALLOWED >= 260000
+#define MAFIA_HAS_METAL4_SDK 1
+#else
+#define MAFIA_HAS_METAL4_SDK 0
+#endif
 
 namespace dxmt_ios {
 
@@ -23,8 +30,10 @@ struct DeviceCaps {
 struct Metal4BackendContext {
     id<MTLDevice>           device;
     id<MTLCommandQueue>     legacy_queue;
+#if MAFIA_HAS_METAL4_SDK
     id<MTL4CommandQueue>    mtl4_queue API_AVAILABLE(ios(26.0));
     id<MTL4ArgumentTable>   mtl4_arg_table API_AVAILABLE(ios(26.0));
+#endif
     id<MTLFXSpatialScaler>  spatial_scaler;
     DeviceCaps              caps;
 };
@@ -40,11 +49,15 @@ DeviceCaps QueryApple8DeviceCaps(id<MTLDevice> device) {
     caps.hardware_raytracing_enabled = false;
     caps.apple9_features_enabled     = false;
 
+#if MAFIA_HAS_METAL4_SDK
     if (@available(iOS 26.0, *)) {
         caps.supports_metal4 = true;
     } else {
         caps.supports_metal4 = false;
     }
+#else
+    caps.supports_metal4 = false;
+#endif
 
     caps.metalfx_spatial_enabled = [MTLFXSpatialScalerDescriptor supportsDevice:device];
     return caps;
@@ -56,6 +69,7 @@ bool InitMetal4Backend(id<MTLDevice> device) {
     g_backend.device = device;
     g_backend.caps   = QueryApple8DeviceCaps(device);
 
+#if MAFIA_HAS_METAL4_SDK
     if (@available(iOS 26.0, *)) {
         g_backend.mtl4_queue = [device newMTL4CommandQueue];
         MTL4ArgumentTableDescriptor* table_desc = [[MTL4ArgumentTableDescriptor alloc] init];
@@ -70,6 +84,9 @@ bool InitMetal4Backend(id<MTLDevice> device) {
     } else {
         g_backend.legacy_queue = [device newCommandQueue];
     }
+#else
+    g_backend.legacy_queue = [device newCommandQueue];
+#endif
 
     return (g_backend.legacy_queue != nil) || (g_backend.caps.supports_metal4);
 }

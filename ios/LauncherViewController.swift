@@ -19,6 +19,12 @@ func MafiaEngine_StartGame()
 @_silgen_name("DXMT_PurgeUnusedResources")
 func DXMT_PurgeUnusedResources() -> UInt64
 
+@_silgen_name("MafiaLog_Init")
+func MafiaLog_Init(_ path: UnsafePointer<CChar>)
+
+@_silgen_name("MafiaLog_Write")
+func MafiaLog_Write(_ tag: UnsafePointer<CChar>, _ message: UnsafePointer<CChar>)
+
 final class LauncherViewController: UIViewController, UIDocumentPickerDelegate {
     private static let kBookmarkKey = "MafiaDE.GameDataBookmark"
     private static let kTargetFPSKey = "MafiaDE.TargetFPS"

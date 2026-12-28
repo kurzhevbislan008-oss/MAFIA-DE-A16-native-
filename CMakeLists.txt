@@ -186,7 +186,18 @@ file(WRITE "${FALLBACK_METAL_SRC}"
     "}\n"
     "fragment half4 dxmt_passthrough_ps() { return half4(0.0h, 0.0h, 0.0h, 1.0h); }\n"
 )
-set(MAFIA_SHADER_STD "metal4.0" CACHE STRING "Metal Shading Language standard (metal3.1 or metal4.0)")
+execute_process(
+    COMMAND "${XCRUN_EXECUTABLE}" -sdk iphoneos --show-sdk-version
+    OUTPUT_VARIABLE DETECTED_IOS_SDK_VERSION
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+    ERROR_QUIET
+)
+if(DETECTED_IOS_SDK_VERSION AND DETECTED_IOS_SDK_VERSION VERSION_GREATER_EQUAL "26.0")
+    set(MAFIA_SHADER_STD "metal4.0" CACHE STRING "Metal Shading Language standard (metal3.1 or metal4.0)")
+else()
+    set(MAFIA_SHADER_STD "metal3.1" CACHE STRING "Metal Shading Language standard (metal3.1 fallback for older Xcode)")
+endif()
+message(STATUS "[Metal] SDK=${DETECTED_IOS_SDK_VERSION} -> using -std=${MAFIA_SHADER_STD}")
 
 add_custom_command(
     OUTPUT "${DEFAULT_METALLIB}"
@@ -213,6 +224,7 @@ add_custom_target(mafia_metallib ALL DEPENDS "${DEFAULT_METALLIB}")
 # ------------------------------------------------------------------------------
 add_library(mafia_hle_runtime STATIC
     src/hle/dll_stubs.cpp
+    src/hle/logger.cpp
 )
 
 target_include_directories(mafia_hle_runtime PUBLIC
@@ -263,6 +275,8 @@ target_include_directories(${MAFIA_BUNDLE_NAME} PRIVATE
 )
 
 target_compile_options(${MAFIA_BUNDLE_NAME} PRIVATE ${MAFIA_ARM64_FLAGS})
+# Position-Independent Executable for LiveContainer dlopen() compatibility
+target_link_options(${MAFIA_BUNDLE_NAME} PRIVATE "-Wl,-pie")
 
 target_link_libraries(${MAFIA_BUNDLE_NAME} PRIVATE
     mafia_game_lifted
