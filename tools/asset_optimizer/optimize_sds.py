@@ -161,15 +161,24 @@ def bc_mip_byte_size(width: int, height: int, block_bytes: int) -> int:
 
 
 def strip_dds_top_mips(data: bytes, info: DDSInfo) -> Tuple[bytes, DDSInfo]:
-    w, h, mips, payload_offset, dropped = info.width, info.height, info.mip_count, info.header_size, 0
-    while mips > 1 and (max(w, h) > MAX_TEXTURE_DIM or (dropped == 0 and max(w, h) >= STRIP_TOP_MIP_MIN_DIM)):
-        mip_size = bc_mip_byte_size(w, h, info.block_bytes)
-        if payload_offset + mip_size >= len(data):
-            break
-        payload_offset += mip_size
-        w, h, mips, dropped = max(1, w // 2), max(1, h // 2), mips - 1, dropped + 1
-    if dropped == 0:
+    """
+    Drops ONLY the single top mip level (mip 0) for textures >= STRIP_TOP_MIP_MIN_DIM
+    (4K -> 2K/1080p) while preserving the entire remaining mip chain down to the
+    minimum ASTC block size, and updates mipLevelCount in the header.
+    """
+    w, h, mips, payload_offset = info.width, info.height, info.mip_count, info.header_size
+    if mips <= 1 or max(w, h) < STRIP_TOP_MIP_MIN_DIM:
         return data, info
+
+    mip0_size = bc_mip_byte_size(w, h, info.block_bytes)
+    if payload_offset + mip0_size >= len(data):
+        return data, info
+
+    payload_offset += mip0_size
+    w = max(1, w // 2)
+    h = max(1, h // 2)
+    mips -= 1
+
     new_header = bytearray(data[:info.header_size])
     struct.pack_into("<I", new_header, 12, h)
     struct.pack_into("<I", new_header, 16, w)
