@@ -81,10 +81,27 @@ if(MAFIA_USE_PREBUILT_LIFTED_OBJ AND EXISTS "${MAFIA_PREBUILT_LIFTED_OBJ}")
     message(STATUS "[Lift] Using prebuilt lifted object: ${MAFIA_PREBUILT_LIFTED_OBJ}")
     set(LIFTED_OBJ_FILE "${MAFIA_PREBUILT_LIFTED_OBJ}")
     add_custom_target(mafia_lift_game DEPENDS "${LIFTED_OBJ_FILE}")
+elseif(NOT EXISTS "${MAFIA_GAME_EXE}")
+    message(WARNING "[Lift] Neither '${MAFIA_PREBUILT_LIFTED_OBJ}' nor '${MAFIA_GAME_EXE}' found. Generating fallback_entry.c stub.")
+    set(FALLBACK_ENTRY_C "${LIFT_OUTPUT_DIR}/fallback_entry.c")
+    file(WRITE "${FALLBACK_ENTRY_C}"
+        "/* Auto-generated fallback stub for CI builds without lifted game object */\n"
+        "int mafia_lifted_entry(void* hle_ctx) { (void)hle_ctx; return 0; }\n"
+    )
+    add_custom_command(
+        OUTPUT "${LIFTED_OBJ_FILE}"
+        COMMAND "${CMAKE_C_COMPILER}"
+            -arch arm64
+            -miphoneos-version-min=17.0
+            -O2
+            -c "${FALLBACK_ENTRY_C}"
+            -o "${LIFTED_OBJ_FILE}"
+        DEPENDS "${FALLBACK_ENTRY_C}"
+        COMMENT "[Fallback] Compiling fallback_entry.c -> '${LIFTED_OBJ_FILE}'"
+        VERBATIM
+    )
+    add_custom_target(mafia_lift_game DEPENDS "${LIFTED_OBJ_FILE}")
 else()
-    if(NOT EXISTS "${MAFIA_GAME_EXE}")
-        message(FATAL_ERROR "Neither '${MAFIA_PREBUILT_LIFTED_OBJ}' nor '${MAFIA_GAME_EXE}' found.")
-    endif()
 
     find_package(LLVM REQUIRED CONFIG)
     find_program(REMILL_LIFT_EXECUTABLE remill-lift HINTS "${REMILL_ROOT}/bin" ENV REMILL_BIN REQUIRED)
