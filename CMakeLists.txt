@@ -186,11 +186,15 @@ file(WRITE "${FALLBACK_METAL_SRC}"
     "}\n"
     "fragment half4 dxmt_passthrough_ps() { return half4(0.0h, 0.0h, 0.0h, 1.0h); }\n"
 )
+set(MAFIA_SHADER_STD "metal4.0" CACHE STRING "Metal Shading Language standard (metal3.1 or metal4.0)")
+
 add_custom_command(
     OUTPUT "${DEFAULT_METALLIB}"
     COMMAND "${XCRUN_EXECUTABLE}" -sdk iphoneos metal
-        -std=metal3.1
+        -std=${MAFIA_SHADER_STD}
         -miphoneos-version-min=17.0
+        -DMAFIA_GPU_FAMILY_APPLE8=1
+        -DMAFIA_DISABLE_RAYTRACING=1
         -O3
         -c "${FALLBACK_METAL_SRC}"
         -o "${FALLBACK_AIR_FILE}"
@@ -198,7 +202,7 @@ add_custom_command(
         "${FALLBACK_AIR_FILE}"
         -o "${DEFAULT_METALLIB}"
     DEPENDS "${FALLBACK_METAL_SRC}"
-    COMMENT "[Metal] Building default.metallib"
+    COMMENT "[Metal] Building default.metallib (${MAFIA_SHADER_STD}, Apple8)"
     VERBATIM
 )
 
@@ -235,6 +239,7 @@ set(IOS_APP_SOURCES
     ios/VirtualXInputOverlay.swift
     src/dxmt/dxmt_sampler_ios.mm
     src/dxmt/dxmt_memory_pool.mm
+    src/dxmt/dxmt_metal4_backend.mm
 )
 
 add_executable(${MAFIA_BUNDLE_NAME} MACOSX_BUNDLE
@@ -265,6 +270,7 @@ target_link_libraries(${MAFIA_BUNDLE_NAME} PRIVATE
     "-framework UIKit"
     "-framework Foundation"
     "-framework Metal"
+    "-framework MetalFX"
     "-framework MetalKit"
     "-framework QuartzCore"
     "-framework AVFoundation"
