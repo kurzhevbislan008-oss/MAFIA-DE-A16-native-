@@ -225,4 +225,47 @@ extern "C" uint32_t HLE_MS_ABI hle_XInputGetState(uint32_t user_index, HleXInput
     return 0u; // ERROR_SUCCESS
 }
 
+extern "C" void MafiaInput_SetFullState(
+    uint16_t buttons, uint8_t left_trigger, uint8_t right_trigger,
+    int16_t thumb_lx, int16_t thumb_ly, int16_t thumb_rx, int16_t thumb_ry)
+{
+    std::lock_guard<std::mutex> lock(g_xinput_mutex);
+    g_xinput_state.dwPacketNumber++;
+    g_xinput_state.Gamepad.wButtons      = buttons;
+    g_xinput_state.Gamepad.bLeftTrigger  = left_trigger;
+    g_xinput_state.Gamepad.bRightTrigger = right_trigger;
+    g_xinput_state.Gamepad.sThumbLX      = thumb_lx;
+    g_xinput_state.Gamepad.sThumbLY      = thumb_ly;
+    g_xinput_state.Gamepad.sThumbRX      = thumb_rx;
+    g_xinput_state.Gamepad.sThumbRY      = thumb_ry;
+}
+
+extern "C" void MafiaHaptics_Trigger(uint16_t left_motor, uint16_t right_motor);
+
+struct HleXInputVibration {
+    uint16_t wLeftMotorSpeed;
+    uint16_t wRightMotorSpeed;
+};
+
+extern "C" uint32_t HLE_MS_ABI hle_XInputSetState(uint32_t user_index, const HleXInputVibration* vibration) {
+    if (user_index != 0 || !vibration) return 1167u;
+    MafiaHaptics_Trigger(vibration->wLeftMotorSpeed, vibration->wRightMotorSpeed);
+    return 0u;
+}
+
+// =============================================================================
+// City Safe Mode (Open-world RAM savings preset for A16 Bionic < 2.8 GB)
+// =============================================================================
+static bool  g_city_safe_mode      = false;
+static float g_traffic_density     = 1.0f;
+static float g_pedestrian_density  = 1.0f;
+static bool  g_ssr_enabled         = true;
+
+extern "C" void MafiaEngine_SetCitySafeMode(bool enabled) {
+    g_city_safe_mode     = enabled;
+    g_traffic_density    = enabled ? 0.4f : 1.0f;
+    g_pedestrian_density = enabled ? 0.4f : 1.0f;
+    g_ssr_enabled        = !enabled;
+}
+
 } // namespace hle

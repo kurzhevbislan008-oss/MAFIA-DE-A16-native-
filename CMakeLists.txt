@@ -257,6 +257,7 @@ target_compile_definitions(mafia_hle_runtime PUBLIC
 set(IOS_APP_SOURCES
     ios/LauncherViewController.swift
     ios/VirtualXInputOverlay.swift
+    ios/GameControllerBridge.swift
     src/dxmt/dxmt_sampler_ios.mm
     src/dxmt/dxmt_memory_pool.mm
     src/dxmt/dxmt_metal4_backend.mm
@@ -302,6 +303,8 @@ target_link_libraries(${MAFIA_BUNDLE_NAME} PRIVATE
     "-framework AudioToolbox"
     "-framework VideoToolbox"
     "-framework CoreMedia"
+    "-framework GameController"
+    "-framework CoreHaptics"
     "-framework UniformTypeIdentifiers"
     "-framework CoreFoundation"
     "-lz"
